@@ -26,6 +26,7 @@ services:
       start_period: 60s
       start_interval: 2s
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
-    deploy: { resources: { limits: { memory: 1400m } } }
+    # le serveur en prend 300 Mo ; les avenirs possibles, calculés à part juste après minuit, jusqu'à 900 pendant une demi-minute
+    deploy: { resources: { limits: { memory: 2400m } } }
 networks:
   tunnel: { external: true, name: websites_edge }

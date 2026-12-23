@@ -1,7 +1,7 @@
 // La vie dans la maquette : où est chacun à cette minute, les voitures, les trains, les bêtes, les fumées, les fenêtres.
 import { hasard, VERNOUE, largeurEau, VOIE, GARE, TUNNEL, niveauVoie, BORDS } from '/partage/lieux.mjs';
 import { Reseau, surTrajet } from '/partage/chemins.mjs';
-import { journee, contexte, VITESSE } from '/partage/quotidien.mjs';
+import { journee, decor, VITESSE } from '/partage/quotidien.mjs';
 import * as T from '/partage/temps.mjs';
 import { mur } from './batir.js';
 const VITRINES = /^(boulanger|boucher|epicier|cafetier|marchand|pharmacien|libraire|quincaillier|fleuriste|opticien|bijoutier|coiffeur|restaurateur|cordonnier|chapelier|tailleur|sellier|photographe|banque|horloger|assureur|notaire|vendeur)$/;
@@ -14,7 +14,7 @@ export class Vie {
   vide() { this.G = []; this.dehors = []; this.par = null; this.vaches = null; this.M.fumees([]); for (const b of this.B) this.M.noteEtat(b.id, 0, 0); this.M.envoie(this.M.mGens, 0); this.M.envoie(this.M.mBoite, 0); }
   /** prend les habitants d'un jour donné */
   peuple(j, G) {
-    this.j = j; this.an = T.anneeDe(j); this.G = G; const an = T.fraction(j), M = this.M, bat = Object.fromEntries(Object.entries(this.parNom).map(([k, b]) => [k, { id: b.id, vif: M.existe(b, an) }])), ens = [...new Set(G.map(p => p.b))]; this.bou = this.V.boutiques.filter(([, , de, a]) => de <= an && (a == null || a > an)); const c = this.c = contexte(j, bat); c.commerces = this.bou.filter(b => /^(boulanger|boucher|epicier|pharmacien|libraire|marchand|quincaillier|fleuriste|coiffeur|banque)$/.test(b[1])).map(b => b[0]); c.cafes = this.bou.filter(b => b[1] === 'cafetier').map(b => b[0]); c.maisons = ens;
+    this.j = j; this.an = T.anneeDe(j); this.G = G; const c = this.c = decor(j, this.V, G), ens = c.maisons; this.bou = c.bou;
     const cles = this.an; if (!this.res || this.resAn !== cles) { this.res = new Reseau(cles); this.resAn = cles; } const par = new Map(); for (const p of G) { p.J = journee(p, c); p.k = 0; p.A = (j - p.ne) / 365.25; p.tr = []; par.set(p.i, p); } this.par = par; this.nombre = new Map(); for (const p of G) this.nombre.set(p.b, (this.nombre.get(p.b) ?? 0) + 1); this.dehors = []; this.prochain = -1; this.habitees = ens; this.enseignes(); this.fume(); this.betes(); this.minF = -99;
   }
   enseignes() { const M = this.M; for (const b of this.B) M.noteEtat(b.id, 0, 0, null, 0); for (const [b, code] of this.bou) if (VITRINES.test(code)) M.noteEtat(b, null, 20 + Math.floor(hasard(b, 71) * 230)); }

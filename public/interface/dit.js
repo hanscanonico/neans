@@ -1,7 +1,7 @@
 // Ce que quelqu'un est en train de faire, en une phrase.
 import { nomRue, numero } from '/partage/lieux.mjs';
 import * as T from '/partage/temps.mjs';
-const VOY = /^[aeiouyéèêàâîïôöüœh]/i, DUR = /^(haut|halle)/i, a = n => /^le /i.test(n) ? 'au ' + n.slice(3) : /^les /i.test(n) ? 'aux ' + n.slice(4) : 'à ' + n, SIENS = { m: 'sa mère', p: 'son père' };
+const VOY = /^[aeiouyéèêàâîïôöüœh]/i, DUR = /^(haut|halle)/i, a = n => !/^(l[ea] |les |l’)/i.test(n) ? 'chez ' + n : /^le /i.test(n) ? 'au ' + n.slice(3) : /^les /i.test(n) ? 'aux ' + n.slice(4) : 'à ' + n, SIENS = { m: 'sa mère', p: 'son père' };
 void VOY; void DUR;
 /** l'adresse d'un bâtiment, comme on la disait cette année-là */
 export function adresse(b, an) { if (!b) return 'à Néans'; if (b.nom) return a(b.nom); if (an < 1806) return nomRue(b.rue, an); return `au ${numero(b.num, nomRue(b.rue, an))}`; }

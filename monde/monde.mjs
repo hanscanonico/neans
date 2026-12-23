@@ -3,6 +3,7 @@
 //   u (unions), e (enfants), f (foyer), r (adresses : [jour, bâtiment ou -1, foyer]), w (métiers : [jour, code, commerce]), lit, pa (parrain, marraine), x (faits : [jour, genre, …])
 import { createHmac } from 'node:crypto';
 import { hasard, table } from '../partage/lieux.mjs';
+import { genesDe } from '../partage/silhouette.mjs';
 import * as T from '../partage/temps.mjs';
 import * as D from './demo.mjs';
 import * as N from './noms.mjs';
@@ -23,7 +24,7 @@ export function places(b, a) {
 export class Monde {
   constructor(graine = 1674) {
     this.graine = graine; this.secret = ''; this.cle = 0; // depuis l'ouverture du site, un nombre que seul le serveur connaît
-    this.j = T.jourDe(1640); this.P = [null]; this.V = []; this.F = [null]; this.Fa = []; this.U = [null]; this.C = [null]; this.E = []; this.nb = {}; this.acc = { arr: 0, dep: 0 }; this.noces = []; this.agenda = []; this.maires = []; this.curés = []; this.stats = {}; this.partis = []; this.absents = [];
+    this.j = T.jourDe(1640); this.P = [null]; this.V = []; this.F = [null]; this.Fa = []; this.U = [null]; this.C = [null]; this.E = []; this.nb = {}; this.acc = { arr: 0, dep: 0 }; this.noces = []; this.agenda = []; this.maires = []; this.curés = []; this.stats = {}; this.partis = []; this.absents = []; this.venues = []; // les visiteurs du jour qui se sont installés, à rejouer après un redémarrage
     for (const x of LISTE) this.nb[x.code] = 0;
     this.B = parcelles().map(b => ({ ...b, id_: b.pub ? b.cle : null, f: b.f, foy: [], com: 0, vif: false, etats: [] })); this.bat = Object.fromEntries(this.B.filter(b => b.id_).map(b => [b.id_, b])); this.cal();
   }
@@ -55,9 +56,14 @@ export class Monde {
   }
   /** la journée en cours, à l'heure : fait arriver la prochaine chose prévue avant cette minute ; renvoie sa minute, ou null */
   suite(j, minute) {
-    if (this.j > j) return null; if (!this.file) { this.cal(); const f = g => () => { this.trie(); g(); this.trie(); }; this.file = [...this.matin(1).map(([, g, m]) => [m, g]), [PHASES.travail, f(() => this.travail(1))], [PHASES.rencontres, f(() => { this.concevoir(1); this.rencontres(1); })], [PHASES.mouvements, f(() => this.mouvements(1))], [PHASES.maisons, f(() => this.maisons(1))]].sort((x, y) => x[0] - y[0]); }
+    if (this.j > j) return null; if (!this.file) { this.cal(); this.range(); const f = g => () => { this.trie(); g(); this.trie(); }; this.file = [...this.matin(1).map(([, g, m]) => [m, g]), [PHASES.travail, f(() => this.travail(1))], [PHASES.rencontres, f(() => { this.concevoir(1); this.rencontres(1); })], [PHASES.mouvements, f(() => this.mouvements(1))], [PHASES.maisons, f(() => this.maisons(1))], ...this.venues.filter(x => x.j === this.j).map(x => [x.t, () => this.accueillir(x)])].sort((x, y) => x[0] - y[0]); }
     if (!this.file.length || this.j === j && this.file[0][0] > minute) { if (this.j === j) return null; this.trie(); this.j++; this.file = null; this.cal(); return -1; } const [m, g] = this.file.shift(); g(); return m;
   }
+  /** remet les listes dans l'ordre où un chargement les met, et refait les comptes du jour. Sans cela, une ville qui tourne depuis une semaine
+      et la même ville redémarrée ce matin tireraient les mêmes nombres dans des listes rangées autrement, et ne vivraient pas la même journée */
+  range() { this.V = []; this.partis = []; for (const p of this.P) if (p?.st === 1) this.V.push(p); else if (p?.st === 2) this.partis.push(p); this.Fa = this.F.filter(f => f && !f.fin); this.lib = this.cb = null; this.cibles(); }
+  /** un visiteur s'installe, maintenant ou quand on rejoue sa journée */
+  accueillir(x) { this.trie(); const p = this.emmenager(x); if (x.id && p.id !== x.id) console.error('arrivée rejouée sous un autre numéro', x.id, p.id); return p; }
   prevu(x) { const p = x.p ? this.P[x.p] : null; if (x.t === 'mort') { if (p.st) this.mourir(p, x.j, x.c); } else if (x.t === 'mortloin') { if (p.st === 2) { p.st = 0; p.m = x.j; p.ml = p.ou; p.mc = null; const u = this.union(p); if (u) { u.fin = x.j; u.ff = 'deces'; } } } else if (x.t === 'noce') this.noce(x); else if (x.t === 'retour') { if (p.st === 2) this.revenir(p, x.j); } else if (x.t === 'paix') this.demobiliser(p, x.j); else histoires[x.t]?.(this, x); }
   nouvelAn() {
     const { a } = this; for (const b of this.B) { if (!b.vif && b.de <= a && !((b.a ?? 9999) <= a) && !b.rase) { b.vif = true; b.etats.push([Math.max(1600, b.de), b.h]); } if (b.vif && b.a <= a) this.demolir(b, this.j); }
@@ -77,7 +83,7 @@ export class Monde {
   }
   naitre(mere, pere, j, i = 0) {
     const a = T.fraction(j), s = this.h(mere.id, 20 + i) < .512 ? 'H' : 'F', U = this.union(mere), leg = U && pere && (U.a === pere.id || U.b === pere.id), marie = leg && U.t === 'mariage', rec = leg || pere && a > 1955 && this.h(mere.id, 23) < .75, o = rec && this.h(mere.id, 24) < .5 ? pere.orig : mere.orig;
-    let nom = rec ? pere.nom : mere.nom; if (rec && a > 2005 && !/[ -]/.test(pere.nom + mere.nom)) { const v = this.h(mere.id, 25); if (v < .06) nom = mere.nom; else if (v < .17) nom = `${pere.nom} ${mere.nom}`; }
+    let nom = rec ? pere.nom : mere.nom; if (rec && a > 2005 && !/[ -]/.test(pere.nom + mere.nom)) { const v = this.h(mere.id, 25); if (v < .06) nom = mere.nom; else if (v < .17 && pere.nom !== mere.nom) nom = `${pere.nom} ${mere.nom}`; }
     const p = this.creer({ s, nom, ne: j, pere: pere && (rec || a < 1955 && false) ? pere.id : 0, mere: mere.id, orig: o }); if (pere && !rec) p.gp = pere.id; if (pere && !rec) p.g = this.genes({ id: p.id, pere: pere.id, mere: mere.id }); if (!marie) p.nat = 1;
     p.pa = a < 1975 || this.h(p.id, 26) < .3 ? this.parrains(p, mere, pere, j) : null; p.pr = this.prenoms(p, mere, rec ? pere : null, a); mere.e.push(p.id); if (pere) (rec ? pere.e : (pere.e2 ??= [])).push(p.id);
     this.V.push(p); this.stats[this.a].n++; this.entrer(p, this.F[mere.f], j);
@@ -125,7 +131,9 @@ export class Monde {
   logerSeul(p, j) { if (this.a < 1940 && this.h(p.id, 174) < (this.a < 1880 ? .85 : .6) && this.heberger(p, j)) return null; const f = this.foyer(null, j, p); if (p.f) this.sortir(p, j); f.m.push(p.id); p.f = f.id; this.loger(f, j); return f; }
   /** autrefois, quelqu'un de seul prend une chambre chez les autres */
   heberger(p, j) { for (let k = 0; k < 50; k++) { const q = this.V[Math.floor(this.h(p.id * 37 + k, 173) * this.V.length)], f = this.F[q.f]; if (!f || f.fin || f.coll || f.id === p.f || f.m.length > 7 || this.milieu(this.P[f.chef]) === 1) continue; this.entrer(p, f, j); p.log = f.id; return true; } return false; }
-  libres() { return this.lib ??= this.B.filter(b => b.vif && b.foy.length < places(b, this.a) && !(b.pub && !/^(moulinfoulon|mairie)$/.test(b.id_))); }
+  libres() { return this.lib ??= this.vacants(); }
+  /** la même liste, refaite : le serveur s'en sert pour ses offres, sans toucher à celle du calcul */
+  vacants() { return this.B.filter(b => b.vif && b.foy.length < places(b, this.a) && !(b.pub && !/^(moulinfoulon|mairie)$/.test(b.id_))); }
   attrait(b, c, met, taille) {
     const a = this.a, vieux = a < 1955 ? 1 : a < 1995 ? .5 : .72; let s = 1; switch (b.t) {
       case 'ferme': s = met === 'laboureur' ? 9 : a > 1965 ? 1.2 : .05; break; case 'bourg': s = (/^(grande|pont|eglise)$/.test(b.rue) ? [0, 3, 3, .5, .7, 1.4, 1][c] : b.rue === 'haute' ? [0, .9, 1, 2, 1, 1, 1][c] : [0, .5, 1.3, .8, 1.7, 1, .7][c]) * vieux; break;
@@ -187,8 +195,8 @@ export class Monde {
 
   // ——— travailler ———
   quitterMetier(p, j, raison) { const w = p.w.at(-1); if (!w || !w[1]) return; j = Math.max(j, w[0]); this.nb[w[1]]--; p.w.push([j, null, 0, raison]); if (p.chez && raison !== 'deces') p.chez = 0; if (w[1] === 'fabricant' && raison !== 'ferme') return histoires.heriter(this, p, j); const c = w[2] ? this.C[w[2]] : null; if (!c || c.a) return; c.t.at(-1)[2] = j; const x = METIERS[c.code], cj = p.u.length ? this.P[(u => u.a === p.id ? u.b : u.a)(this.U[p.u.at(-1)])] : null, A = q => this.age(q, j), S = [...p.e.map(i => this.P[i]).filter(q => q.st === 1 && !q.absent && A(q) > 17 && A(q) < 58 && (this.a > 1940 || q.s === 'H') && (!this.metier(q) || this.milieu(q) > 1)).sort((u, v) => (this.metier(v) === c.code) - (this.metier(u) === c.code) || u.ne - v.ne)]; let s = null; if (cj && cj.st === 1 && A(cj) < 62 && raison === 'deces' && x.c !== 1 && this.h(p.id, 150) < .7) s = cj; else if (S.length && this.h(p.id, 151) < borne(x.h ?? 2, 0, 10) / 11 * (this.a > 1960 ? .6 : 1)) s = S[0]; if (s && effectif(x, this.an) >= this.nb[c.code] + .3) { if (this.metier(s)) this.quitterMetier(s, j, 'reprise'); this.prendre(s, c.code, j, c); } }
-  prendre(p, code, j, com = null) {
-    j = Math.max(j, p.w.at(-1)?.[0] ?? j); const x = METIERS[code]; this.nb[code]++; let c = com; if (x.b && !c) { c = this.C.find(k => k && !k.a && k.code === code && k.t.at(-1)?.[2]) ?? this.ouvrir(code, p, j); } p.w.push([j, code, c?.id ?? 0]); if (c) { c.t.push([j, p.id, null]); if (c.t.length > 1 && this.h(c.id, 160) < .7) c.nom = null; const F = this.F[p.f], b = this.B[c.b]; if (F && F.b !== c.b && F.chef === p.id && b.foy.length < places(b, this.a) + (this.a < 1920 ? 1 : 0) && (this.a < 1965 || this.h(p.id, 161) < .4)) this.installer(F, b, j); }
+  prendre(p, code, j, com = null, reste = false) {
+    j = Math.max(j, p.w.at(-1)?.[0] ?? j); const x = METIERS[code]; this.nb[code]++; let c = com; if (x.b && !c) { c = this.C.find(k => k && !k.a && k.code === code && k.t.at(-1)?.[2]) ?? this.ouvrir(code, p, j); } p.w.push([j, code, c?.id ?? 0]); if (c) { c.t.push([j, p.id, null]); if (c.t.length > 1 && this.h(c.id, 160) < .7) c.nom = null; const F = this.F[p.f], b = this.B[c.b]; if (!reste && F && F.b !== c.b && F.chef === p.id && b.foy.length < places(b, this.a) + (this.a < 1920 ? 1 : 0) && (this.a < 1965 || this.h(p.id, 161) < .4)) this.installer(F, b, j); }
     if (x.celib) { p.voeu = 1; p.cel = true; } if (x.chez) this.placer(p, j); const l = LOGE[code]; if (l && this.bat[l].vif && p.f && this.F[p.f].chef === p.id && this.a < 1995 && this.bat[l].foy.length < places(this.bat[l], this.a)) this.installer(this.F[p.f], this.bat[l], j);
   }
   /** les domestiques vivent chez leurs maîtres */
@@ -219,7 +227,7 @@ export class Monde {
   revenir(p, j) { p.st = 1; p.retr = this.age(p, j) > 60 ? 1 : 0; this.V.push(p); this.stats[this.a].arr++; const c = this.conjoint(p); p.x.push([j, 'retour', p.ou]); const par = [p.pere, p.mere].map(i => this.P[i]).find(q => q?.st === 1 && q.f); if (par && this.age(p, j) < 45 && !(c?.st === 2)) this.entrer(p, this.F[par.f], j); else { const F = this.foyer(null, j, p); F.m.push(p.id); p.f = F.id; if (c && c.st === 2) { c.st = 1; this.V.push(c); this.stats[this.a].arr++; F.m.push(c.id); c.f = F.id; if (!c.r.length) c.arr = j; } this.loger(F, j); } }
   /** l'envie de partir : ceux qui viennent d'arriver repartent souvent, les vieilles familles rarement */
   jourDu(id, n) { return n < 2 ? this.j : this.j + Math.floor(hasard(id, this.j, 911) * n); } // un jour du mois, pas toujours le premier
-  attache(p) { if (p.nl) { const y = (this.j - (p.arr ?? p.r[0]?.[0] ?? this.j)) / AN; return y < 4 ? 2.6 : y < 12 ? 1 : .4; } const A = this.P[p.pere], B = this.P[p.mere], n = (A && !A.nl ? 1 : 0) + (B && !B.nl ? 1 : 0); return n === 2 ? .1 : n ? .17 : .42; }
+  attache(p) { if (p.venu) return .3; if (p.nl) { const y = (this.j - (p.arr ?? p.r[0]?.[0] ?? this.j)) / AN; return y < 4 ? 2.6 : y < 12 ? 1 : .4; } const A = this.P[p.pere], B = this.P[p.mere], n = (A && !A.nl ? 1 : 0) + (B && !B.nl ? 1 : 0); return n === 2 ? .1 : n ? .17 : .42; }
   mouvements(n) {
     const { j, a, an } = this, k = n / 30.44, pop = this.V.length, e = D.cible(an) - pop, ch = pop * table([1674, .011, 1800, .013, 1850, .018, 1900, .024, 1950, .028, 1975, .044, 1995, .05, 2026, .058], an) / 12, crise = D.CRISES.some(c => c.de < 0 && j >= c.de && j < c.a); this.acc.arr += (ch + Math.max(0, e) / (a < 1674 ? 30 : 20) * (crise ? .2 : 1)) * k; this.acc.dep += (ch + Math.max(0, -e) / 20) * k;
     for (const x of LISTE) if (x.venu || x.c === 1 || x.code === 'instituteur') { const c = this.cibles().c[x.code]; if (x.venu && c - this.nb[x.code] > .5 || c - this.nb[x.code] > .8 && this.h(x.n[0] + x.code.length, 220) < .12 * k) this.acc.arr -= this.arriver(j, x.code); }
@@ -236,10 +244,17 @@ export class Monde {
       const U = this.U.at(-1); let t = ju + 300 + Math.floor(h(316) * 400); for (let i = 0; i < 9 && t < j - 40 && this.age(W, t) < 44; i++) { if (i >= (U.ctl ? U.vu : 9)) break; if ((j - t) / AN < 19 && h(320 + i) > (a < 1850 ? .3 : .08)) { const sx = h(330 + i) < .512 ? 'H' : 'F', e = this.creer({ s: sx, nom: M.nom, ne: t, nl: lieu, pere: M.id, mere: W.id, orig: o, arr: j }); e.pr = this.prenoms(e, W, M, T.fraction(t)); M.e.push(e.id); W.e.push(e.id); W.db = t; W.dv = e.id; this.V.push(e); F.m.push(e.id); e.f = F.id; k++; this.stats[a].arr++; } t += Math.floor((a < 1880 ? 760 : 1000) + h(340 + i) * 520); } }
     if (F.b < 0) this.loger(F, j); if (A > D.retraite(an)) p.retr = 1; else if (code) this.prendre(p, code, j); else this.embaucher(p, j); return k;
   }
+  /** quelqu'un qu'un visiteur fait venir : il a choisi le visage, le nom, l'âge, le métier et la maison. Ensuite, la ville en fait ce qu'elle veut.
+      Sa venue prend la place d'une arrivée ordinaire : la ville ne grossit pas */
+  emmenager({ s, prenom, nom, age, de, orig = 'france', b, m = null, v }) {
+    const { j } = this, p = this.creer({ s, nom, pr: [prenom], ne: Math.round(j - (age + .02 + .95 * hasard(v, j, 77)) * AN), nl: de, orig, arr: j, g: genesDe(v), vis: v, venu: 1 }); this.V.push(p); this.stats[this.a].arr++; this.acc.arr = Math.max(-20, this.acc.arr - 1);
+    const F = this.foyer(null, j, p); F.m.push(p.id); p.f = F.id; this.installer(F, this.B[b]?.vif ? this.B[b] : this.vacants()[0], j); if (m === 'retraite') p.retr = 1; else if (METIERS[m]) this.prendre(p, m, j, null, true); else this.embaucher(p, j); return p;
+  }
   /** déménagements, maisons neuves, divorces, couples qui se marient enfin */
   maisons(n) {
     const { j, a, an } = this, k = n / 30.44, neufs = this.B.filter(b => b.vif && !b.pub && !b.foy.length && a - b.de < 6 && b.de > 1674 && b.t !== 'annexe'); for (const b of neufs) { if (this.h(b.id, 400) > .24 * k) continue; let best = null, m = .3; for (let i = 0; i < 34; i++) { const p = this.V[Math.floor(this.h(b.id * 43 + i, 401) * this.V.length)], F = this.F[p.f]; if (!F || F.coll || F.b === b.id || a - this.B[F.b]?.de < 8 && this.B[F.b].t !== 'bloc') continue; const c = this.P[F.chef], v = this.attrait(b, this.milieu(c), this.metier(c), F.m.length) * (this.age(c) < 46 ? 1.6 : .5) * (this.C.length && c.w.at(-1)?.[2] ? .15 : 1) * (.4 + this.h(b.id * 47 + i, 402)); if (v > m) { m = v; best = F; } } if (best) this.installer(best, b, j + Math.floor(this.h(b.id, 403) * n)); }
-    const dm = table([1674, .0016, 1850, .0028, 1950, .0032, 1970, .0055, 2026, .006], an); for (const f of [...this.Fa]) { if (f.fin || f.coll) continue; const v = this.h(f.id, 410); if (v < dm * k) { const c = this.P[f.chef]; if (!(c.w.at(-1)?.[2]) && this.metier(c) !== 'laboureur' && c.st === 1 && this.B[f.b]?.t !== 'ferme') this.loger(f, j + Math.floor(this.h(f.id, 411) * n)); } }
+    const dm = table([1674, .0016, 1850, .0028, 1950, .0032, 1970, .0055, 2026, .006], an); for (const f of [...this.Fa]) { if (f.fin || f.coll) continue; const v = this.h(f.id, 410), c = this.P[f.chef], A = this.age(c); if (v < dm * k * (a < 2027 ? 1 : A < 32 ? 1.7 : A < 45 ? 1.1 : A < 60 ? .7 : .25)) { // passé soixante ans, on ne déménage plus guère
+      if (!(c.w.at(-1)?.[2]) && this.metier(c) !== 'laboureur' && c.st === 1 && this.B[f.b]?.t !== 'ferme') this.loger(f, j + Math.floor(this.h(f.id, 411) * n)); } }
     if (a >= 1792) for (const p of this.V) { if (p.s !== 'H' && !p.hm || p.st !== 1) continue; const u = this.union(p); if (!u || u.a !== p.id) continue; if (this.h(p.id, 420) < D.rupture(an, u.t !== 'libre') * k / 12) { this.separer(u, j + Math.floor(this.h(p.id, 421) * n), an); continue; } if (u.t === 'libre' && a > 1945 && (p.hm ? a >= 2000 : true) && this.h(p.id, 422) < (an < 1990 ? .013 : .0085) * k && j - u.j > 200) { const q = this.P[u.b]; if (q.st !== 1) continue; let d = j + Math.floor(this.h(p.id, 423) * n); if (T.confine(d)) continue; if (this.h(p.id, 424) < D.pacsPart(an)) { u.t = 'pacs'; u.j2 = d; } else if (!p.hm || a >= 2014) { let s = 0; while (T.semaine(d) !== 6 && s++ < 7) d++; if (T.confine(d)) continue; u.t = 'mariage'; u.j2 = d; u.tem = this.temoins(p, q, d); this.stats[a].m++; } } }
   }
 
@@ -249,6 +264,7 @@ export class Monde {
   tomber(p, j, lieu, cause = 'mort pour la France') { if (!p.st) return; p.st = 1; p.absent = 0; p.guerre = 1; this.mourir(p, j, cause); p.ml = lieu; }
 
   // ——— garder, reprendre ———
-  sauver() { const { graine, j, P, F, U, C, E, nb, acc, noces, maires, curés, stats, hosp, fondateur } = this; return { graine, j, fondateur, P: P.map(p => p && { ...p, arr: p.arr }), F, U, C, E, nb, acc, noces: noces.map(x => this.agenda.indexOf(x)), agenda: this.agenda, maires, curés, stats, hosp, B: this.B.map(b => ({ i: b.id, foy: b.foy, com: b.com, vif: b.vif, etats: b.etats, par: b.par, fin: b.rase ? b.fin : undefined, rase: b.rase, faits: b.faits })) }; }
-  static reprendre(s) { const m = new Monde(s.graine); Object.assign(m, { j: s.j, P: s.P, F: s.F, U: s.U, C: s.C, E: s.E, nb: s.nb, acc: s.acc, agenda: s.agenda, noces: s.noces.map(i => s.agenda[i]), maires: s.maires, curés: s.curés, stats: s.stats, hosp: s.hosp, fondateur: s.fondateur }); for (const b of s.B) Object.assign(m.B[b.i], b, { i: undefined }); m.V = m.P.filter(p => p && p.st === 1); m.partis = m.P.filter(p => p && p.st === 2); m.Fa = m.F.filter(f => f && !f.fin); m.cal(); return m; }
+  /** en milieu de journée, une noce prévue tout à l'heure n'est plus à l'agenda : on l'y remet */
+  sauver() { const { graine, j, P, F, U, C, E, nb, acc, noces, maires, curés, stats, hosp, fondateur } = this, agenda = [...this.agenda, ...noces.filter(x => !this.agenda.includes(x))]; return { graine, j, fondateur, P: P.map(p => p && { ...p, arr: p.arr }), F, U, C, E, nb, acc, noces: noces.map(x => agenda.indexOf(x)), agenda, maires, curés, stats, hosp, B: this.B.map(b => ({ i: b.id, foy: b.foy, com: b.com, vif: b.vif, etats: b.etats, par: b.par, fin: b.rase ? b.fin : undefined, rase: b.rase, faits: b.faits })) }; }
+  static reprendre(s) { const m = new Monde(s.graine); Object.assign(m, { j: s.j, P: s.P, F: s.F, U: s.U, C: s.C, E: s.E, nb: s.nb, acc: s.acc, agenda: s.agenda, noces: s.noces.map(i => s.agenda[i]), maires: s.maires, curés: s.curés, stats: s.stats, hosp: s.hosp, fondateur: s.fondateur }); for (const b of s.B) Object.assign(m.B[b.i], b, { i: undefined }); for (const p of m.P) if (p) { const [x, y, z] = p.nom.split(' '); if (y && x === y && !z) p.nom = x; } m.cal(); m.range(); return m; }
 }

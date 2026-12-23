@@ -6,7 +6,7 @@ import * as T from '../partage/temps.mjs';
 import { minuteNaissance, minuteMort, minuteNoce } from '../monde/heures.mjs';
 export const ech = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const nb = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u202f');
-const VOY = /^[aeiouyéèêàâîïôöüœh]/i, DUR = /^(h(é?ros|aut|uit|alle|üs|onoré-de|akim|assan|amid|ass|ong))/i;
+const VOY = /^([aeiouéèêàâîïôöüœh]|y(?![aeiouéè]))/i, DUR = /^(h(é?ros|aut|uit|alle|üs|onoré-de|akim|assan|amid|ass|ong))/i;
 export const de = n => VOY.test(n) && !DUR.test(n) ? 'd’' + n : 'de ' + n;
 export const que = n => VOY.test(n) ? 'qu’' + n : 'que ' + n;
 /** à + un lieu : au Locle, en Suisse, à Pontarlier */
@@ -15,6 +15,8 @@ export const a = l => !l ? 'à Néans' : l === 'la Suisse' ? 'en Suisse' : PAYS_
 export const du = l => !l ? 'de Néans' : l === 'la Suisse' ? 'de Suisse' : PAYS_L.test(l) ? 'd’' + l.slice(2) : /^les /i.test(l) ? 'des ' + l.slice(4) : /^le /i.test(l) ? 'du ' + l.slice(3) : de(l);
 /** « de Anne » devient « d’Anne », même quand un lien s'intercale */
 export const elide = s => s.replace(/\b([Dd])e ((?:<a [^>]*>)?)(?=[AEIOUÉÈÊÀÂÎÏÔÖŒ]|Y[vé]|H(?!üs|as|am|ak|us|ic))/g, '$1’$2').replace(/\b([Qq])ue ((?:<a [^>]*>)?)(?=[AEIOUÉÈÊÎÔ])/g, '$1u’$2');
+/** les espaces qui ne se coupent pas, devant ? ! ; : et dans les guillemets, sans toucher aux balises */
+export const typo = h => h.replace(/(^|>)([^<]+)/g, (x, a, t) => a + t.replace(/ ([?!;])/g, '\u202f$1').replace(/ ([:»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (ans?|mois|jours?|h|km|m|kg|€|°C|%|enfants?|habitants)(?![\wÀ-ÿ])/g, '$1\u00a0$2').replace(/(\d|1er) (janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)(?![\wÀ-ÿ])/g, '$1\u00a0$2').replace(/(^| )à (\d+\u00a0ans)/g, '$1à\u00a0$2'));
 export const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 export const ans = n => n < 1 ? '' : n === 1 ? '1 an' : n + ' ans';
 export const liste = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L.at(-1);
@@ -73,7 +75,7 @@ export class Recits {
     for (const r of p.r) if (r[1] >= 0) for (const f of B(r[1]).faits ?? []) if (/^feu/.test(f[1]) && f[0] >= r[0] && this.residence(p, f[0] - 1)?.[1] === r[1] && this.vit(p, f[0])) { if (!L.some(x => x.j === f[0] && x.k === 'feu')) dit(f[0], f[1] === 'feu2' ? 'Le feu prend dans sa maison. On la sauve.' : T.iso(f[0]) === '1736-08-14' ? 'Sa maison brûle dans le grand incendie.' : 'Sa maison brûle.', 'feu', 4); }
     // la mort
     if (p.m != null) { const A = this.age(p, p.m), b = !p.ml && this.residence(p, p.m) ? this.residence(p, p.m) : null, ou = p.guerre ? '' : p.ml ? ' ' + ech(a(p.ml)) : b && b[1] >= 0 ? ` ${this.adr(B(b[1]), T.anneeDe(p.m))}` : ''; const g = p.guerre ? typeof p.guerre === 'string' ? ', ' + ech(p.guerre) : ', à la guerre' : p.mc ? `, ${ech(p.mc)}` : ''; dit(p.m, `Meurt${ou} ${this.petitAge(p, p.m)}${g}.`, 'mort', 9); }
-    L.sort((x, y) => x.j - y.j || x.o - y.o); const R = []; for (const x of L) { const y = R.at(-1); if (y && y.j === x.j && (/^S’installe/.test(x.t) && /^(union|metier|fait)$/.test(y.k) && !/S’installe|Perd|ferme/.test(y.t) || /^Quitte/.test(x.t) && /^Recueilli/.test(y.t))) { if (/hospice|maison de retraite/.test(y.t)) continue; y.t = y.t.replace(/\.$/, '') + (y.t.includes('. ') ? '. ' + x.t : (/, |:/.test(y.t.replace(/<[^>]*>/g, '')) ? ', et ' : ' et ') + x.t.charAt(0).toLowerCase() + x.t.slice(1)); if (x.k !== 'maison') y.k = x.k; continue; } R.push(x); } for (const x of R) x.t = elide(x.t); return R;
+    L.sort((x, y) => x.j - y.j || x.o - y.o); const R = []; for (const x of L) { const y = R.at(-1); if (y && y.j === x.j && y.k === 'union' && x.k === 'arrivee') { const [, avec] = /^S’installe avec (.+)\.$/.exec(y.t) ?? []; y.t = avec ? x.t.replace('Arrive à Néans et', `Arrive à Néans avec ${avec}, et`) : `${y.t} ${x.t}`; y.k = 'arrivee'; continue; } if (y && y.j === x.j && y.k === 'arrivee' && x.k === 'metier' && !/^(Apprend|Devient|Passe) /.test(x.t)) { y.t += ' ' + x.t; continue; } if (y && y.j === x.j && (/^S’installe/.test(x.t) && /^(union|metier|fait)$/.test(y.k) && !/S’installe|Perd|ferme/.test(y.t) || /^Quitte/.test(x.t) && /^Recueilli/.test(y.t))) { if (/hospice|maison de retraite/.test(y.t)) continue; y.t = y.t.replace(/\.$/, '') + (y.t.includes('. ') ? '. ' + x.t : (/, |:/.test(y.t.replace(/<[^>]*>/g, '')) ? ', et ' : ' et ') + x.t.charAt(0).toLowerCase() + x.t.slice(1)); if (x.k !== 'maison') y.k = x.k; continue; } R.push(x); } for (const x of R) x.t = elide(x.t); return R;
   }
   /** l'entrée dans un métier, dite comme elle se faisait */
   entree(p, code, n, an, premier) {
@@ -84,7 +86,7 @@ export class Recits {
       case 'cheminot': return 'Entre au chemin de fer.'; case 'gendarme': return 'Entre à la gendarmerie.'; case 'facteur': return `Entre à la poste : ${x}.`; case 'cantonnier': case 'entretien': return `Embauché${e} par la commune : ${x}.`; case 'garde': return `Prend le képi : ${x}.`; case 'instituteur': return an < 1833 ? `Tient l’école : ${x}.` : `Nommé${e} à l’école de Néans : ${x}.`; case 'professeur': return `Nommé${e} au collège : ${x}.`;
       case 'cordelier': return 'Prend l’habit au couvent des Cordeliers.'; case 'soeur': return `Entre en religion et soigne les malades de l’hospice.`; case 'rentier': return 'Vit de ses biens.'; case 'commis': case 'vendeur': case 'banque': return premier ? `Première place : ${x}.` : `Devient ${x}.`;
     }
-    if (!premier) return `Devient ${x}.`; if (METIERS[code]?.b || /^(couturiere|dentelliere|lingere|tisserand|cloutier|sabotier|tonnelier|menuisier|charpentier|macon|tailleurpierre|couvreur|tanneur|imprimeur|electricien|plombier|peintre|cuisinier|meunier|papetier|brasseur)$/.test(code)) return avec ? `Apprend le métier avec ${avec} : ${x}.` : `Apprend le métier de ${x}.`; return this.age(p, p.w.find(w => w[1] === code)?.[0]) > 21 ? `Devient ${x}.` : `Commence à travailler : ${x}.`;
+    if (!premier) return `Devient ${x}.`; const w = p.w.find(w => w[1] === code)?.[0]; if (p.arr != null && Math.abs(w - p.arr) < 40 && this.age(p, w) > 19) return `Travaille comme ${x}.`; if (METIERS[code]?.b || /^(couturiere|dentelliere|lingere|tisserand|cloutier|sabotier|tonnelier|menuisier|charpentier|macon|tailleurpierre|couvreur|tanneur|imprimeur|electricien|plombier|peintre|cuisinier|meunier|papetier|brasseur)$/.test(code)) return avec ? `Apprend le métier avec ${avec} : ${x}.` : `Apprend le métier de ${x}.`; return this.age(p, p.w.find(w => w[1] === code)?.[0]) > 21 ? `Devient ${x}.` : `Commence à travailler : ${x}.`;
   }
   petitAge(p, j) { const d = j - p.ne, A = this.age(p, j); return d < 1 ? 'le jour de sa naissance' : d < 31 ? `à ${d} jour${d > 1 ? 's' : ''}` : A < 1 ? `à ${Math.max(1, Math.floor(d / 30.4))} mois` : `à ${ans(A)}`; }
   /** une boutique, en toutes lettres : « la boulangerie », « le café du Commerce » */

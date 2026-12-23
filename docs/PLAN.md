@@ -12,10 +12,12 @@ People: les Néantais. River: la Vernoue (made up). Church: Saint-Vernier, patro
 2. Slides the year from 1674 to today: houses appear and go, fire of the rue Basse, flood of 1910, railway, factory, housing estates.
 3. Opens a house: everybody who ever lived there. Opens a person: profile, life in prose, where they are at this minute, family tree over ten generations with inherited noses, acts in the hand and words of their time.
 4. Reads the town's newspaper of today (and of a hundred years ago), made of what really happened in the simulation.
-5. Later: moves in, and follows a life that goes on without them.
+5. Moves somebody in (a face, a name, an empty home, a trade; a few people a day) and comes back: what happened to them, what they did yesterday, who was there.
+6. Reads three possible lives of anybody alive, and three possible towns of 2096.
 
 ## Rules
-- Same seed, same town. History up to the opening is generated once and kept as data; from then on a log is appended every day.
+- Same seed, same town. History up to the opening is generated once and kept as data; from then on each morning's state is kept, and a log of the people brought by visitors.
+- Visitors choose from lists. No free text is ever stored or shown, and nothing about the visitor is written down.
 - No language model, nothing invented at display time: every page is a function of the data. Every number a page claims is counted.
 - Demography follows sources (mortality, fertility, age at marriage, first names by year, literacy, war losses). A page says which.
 - Real wars, laws, epidemics, weather. Invented people only. No real family, no real person of the region.

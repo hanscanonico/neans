@@ -2,7 +2,7 @@
 
 Sources
 - mortalité : Human Life-Table Database (lifetable.de), France, tables annuelles de Vallin et Meslé 1806-1997, puis INSEE et Eurostat jusqu'en 2020
-- prénoms : INSEE, fichier des prénoms, édition 2025, département 25
+- prénoms : INSEE, fichier des prénoms, édition 2025, département 25 ; toute la France pour ceux qui s'installent
 - noms : INSEE, fichier des noms de famille, édition 2008, département 25
 """
 import collections, csv, json, sys
@@ -43,6 +43,25 @@ ACCENTS = {n.replace('É', 'E', 1): n for n in 'Émile Éric Édouard Étienne �
 def casse(n):
     n = casse_(n); return ACCENTS.get(n, n)
 def casse_(n): return '-'.join(' '.join(m[:1] + m[1:].lower() for m in p.split(' ')) for p in n.split('-'))
+# les prénoms que l'on peut donner à quelqu'un qui s'installe : ceux portés par au moins cent personnes nées en France de 1930 à 2009, du plus courant au plus rare.
+# L'INSEE en garde souvent deux écritures, avec et sans accents : on retient la plus courante de celles qui en ont
+import unicodedata
+nu = lambda n: ''.join(c for c in unicodedata.normalize('NFD', n) if not unicodedata.combining(c))
+T = {'1': collections.Counter(), '2': collections.Counter()}
+with open(dl + '/prenoms/prenoms-2025-dpt.csv') as f:
+    for l in csv.DictReader(f, delimiter=';'):
+        if l['periode'].isdigit() and 1930 <= int(l['periode']) <= 2009 and not l['prenom'].startswith('_') and len(l['prenom']) > 2: T[l['sexe']][l['prenom']] += int(l['valeur'])
+tous = {}
+for s, c in T.items():
+    G = collections.defaultdict(list)
+    for n, v in c.items(): G[nu(n)].append((v, n))
+    L = []
+    for k, vs in G.items():
+        t = sum(v for v, _ in vs); acc = max(((v, n) for v, n in vs if n != k), default=(0, k)); L.append((t, casse(acc[1] if acc[0] > t * .04 else k)))
+    tous['H' if s == '1' else 'F'] = ','.join(n for t, n in sorted(L, key=lambda x: (-x[0], x[1])) if t >= 100)
+json.dump(tous, open(out + '/prenoms-france.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+print('prénoms de France', {s: (L.count(',') + 1, L[:120], L[-90:]) for s, L in tous.items()})
+if 'prenoms-france' in sys.argv[3:]: sys.exit()
 res = {'H': {}, 'F': {}}
 for (s, p), c in sorted(P.items()):
     res['H' if s == '1' else 'F'][p] = [[casse(n), v] for n, v in c.most_common(130) if len(n) > 1 and v > 3]

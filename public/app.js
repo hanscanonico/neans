@@ -1,5 +1,5 @@
 // Le chef d'orchestre : la maquette, l'heure, les années, les pages et le pointeur.
-import { Maquette } from '/moteur/scene.js'; import { Vie } from '/moteur/vie.js'; import { dit, ditPlus, titreMaison } from '/interface/dit.js'; import { imprime } from '/interface/gravure.js'; import { rubrique } from '/partage/rubriques.mjs'; import { graphes } from '/interface/graphes.js'; import { Oreille } from '/interface/oreille.js';
+import { Maquette } from '/moteur/scene.js'; import { Vie } from '/moteur/vie.js'; import { dit, ditPlus, titreMaison } from '/interface/dit.js'; import { imprime } from '/interface/gravure.js'; import { rubrique } from '/partage/rubriques.mjs'; import { graphes } from '/interface/graphes.js'; import { Oreille } from '/interface/oreille.js'; import { anime, avenirs, nouvelles, suit, suivre, oublier } from '/interface/habiter.js';
 import { hasard } from '/partage/lieux.mjs'; import { jour, soleil } from '/partage/quotidien.mjs'; import * as T from '/partage/temps.mjs';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], borne = (v, a, b) => v < a ? a : v > b ? b : v, etat = JSON.parse($('#etat').textContent), contenu = $('#contenu'), toile = $('#toile'), calme = matchMedia('(prefers-reduced-motion: reduce)'), nb = n => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
 const G = window.neans = { jour: etat.jour, version: 0, an: null, le: null, libre: null, vite: 1, meteo: null, M: null, vie: null, suivi: 0, defile: null, geste: 0 };
@@ -15,8 +15,24 @@ function tempsPasse(j) { const [, mo, d] = T.dateDe(j), an = T.anneeDe(j), h = k
 function applique(o, premier) {
   document.title = o.titre ?? document.title; const p = o.chemin ?? location.pathname; for (const a of $$('.onglets a')) a.getAttribute('href') === rubrique(p) ? a.setAttribute('aria-current', a.getAttribute('href') === p ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (!premier) { contenu.innerHTML = o.html; contenu.scrollTop = 0; if (!telephone()) { const f = document.activeElement; if (!f || f === document.body || $('#panneau').contains(f)) contenu.focus({ preventScroll: true }); } else if (scrollY > innerHeight * .62) scrollTo(0, $('.panneau').offsetTop - 60); }
-  G.page = o; graphes(contenu); if (!G.M) return; if (o.present) versAnnee(null); else if (o.le != null && o.an) versAnnee(o.an, { le: o.le }); else if (o.an) versAnnee(o.an); choisit(o.bat); if (o.cible && !(G.suivi && o.qui === G.suivi)) vole(o.cible, premier); if (o.qui !== G.suivi && !premier && G.suivi && !o.garde) arrete(); raconte();
+  G.page = o; graphes(contenu); eveille(); if (!G.M) return; if (o.present) versAnnee(null); else if (o.le != null && o.an) versAnnee(o.an, { le: o.le }); else if (o.an) versAnnee(o.an); choisit(o.bat); if (o.cible && !(G.suivi && o.qui === G.suivi)) vole(o.cible, premier); if (o.qui !== G.suivi && !premier && G.suivi && !o.garde) arrete(); raconte();
 }
+/** ce qui, dans une page, attend quelque chose : le formulaire, les vies possibles, ceux que l'on suit */
+function eveille() {
+  const f = contenu.querySelector('form[data-venir]'), s = contenu.querySelector('[data-avenirs][data-attend]'), v = contenu.querySelector('#vos-gens'), g = contenu.querySelector('[data-garder]'), w = contenu.querySelector('[data-attend-ville]');
+  if (f) anime(f, { jour: G.jour, montre: b => { if (G.M?.B[b]) { choisit(b); vole({ b, d: 150 }); } }, va: async i => { suivre(i, G.jour); await direct(); await va('/personne/' + i); }, refait: o => { applique({ ...o, cible: null }); contenu.querySelector('.faute')?.scrollIntoView({ block: 'center' }); } });
+  if (s) avenirs(s); if (v) nouvelles(v, G.jour).then(raconte); if (g) garde(g, suit(+g.dataset.garder)); if (w) villes(w);
+}
+/** les villes de 2096 arrivent une par une : on ajoute celles qui manquent sous ce qui se lit déjà */
+async function villes(w) {
+  for (;;) {
+    await new Promise(f => setTimeout(f, 6000)); if (!w.isConnected) return; const o = await fetch('/f/demain').then(r => r.ok ? r.json() : null).catch(() => null); if (!w.isConnected) return; if (!o) continue;
+    const d = document.createElement('div'); d.innerHTML = o.html; const N = [...d.querySelectorAll('.possible')], deja = contenu.querySelectorAll('.possible').length, suite = d.querySelector('[data-attend-ville]'); if (!deja) { if (N.length) return va('/demain', { pousse: false }); continue; }
+    w.before(...N.slice(deja)); if (!suite) return w.remove(); w.replaceChildren(...suite.childNodes);
+  }
+}
+/** « garder un œil » : un bouton que l'on enfonce, et ce que cela change */
+function garde(b, oui) { b.setAttribute('aria-pressed', String(oui)); const p = b.closest('.actions'), n = p.nextElementSibling; if (n?.matches('.gardee')) n.remove(); if (oui) p.insertAdjacentHTML('afterend', '<p class="note gardee">Ses nouvelles vous attendent sur la <a href="/">page d’accueil</a>, dans ce navigateur.</p>'); }
 let course = 0;
 async function va(url, { pousse = true, garde = false } = {}) {
   const u = new URL(url, location.href), n = ++course; if (G.an != null && /^\/(maison|personne|rue)\//.test(u.pathname) && !u.searchParams.has('an')) u.searchParams.set('an', G.an); const lent = setTimeout(() => $('#panneau').classList.add('attend'), 350);
@@ -25,7 +41,7 @@ async function va(url, { pousse = true, garde = false } = {}) {
 addEventListener('popstate', () => va(location.href, { pousse: false })); addEventListener('beforeunload', () => { G.part = 1; }); addEventListener('pageshow', e => { G.part = 0; if (e.persisted && G.rompu) location.reload(); });
 const memoire = (k, v) => { try { return v == null ? +sessionStorage.getItem(k) || 0 : sessionStorage.setItem(k, v); } catch { return 0; } };
 document.addEventListener('click', e => {
-  const s = e.target.closest('[data-suivre]'), d = e.target.closest('[data-an],[data-j]'), a = e.target.closest('a[href]'); if (s) return suis(+s.dataset.suivre); if (d) { const le = d.dataset.j != null ? +d.dataset.j : null, y = le != null ? T.anneeDe(le) : +d.dataset.an, b = d.dataset.b; versAnnee(y, { le }); if (b && G.M?.B?.[+b]) { choisit(+b); vole({ b: +b, d: 170 }); } if (telephone()) scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const s = e.target.closest('[data-suivre]'), d = e.target.closest('[data-an],[data-j]'), a = e.target.closest('a[href]'), k = e.target.closest('[data-garder]'); if (k) { const i = +k.dataset.garder, oui = !suit(i); oui ? suivre(i, G.jour) : oublier(i); return garde(k, oui); } if (s) return suis(+s.dataset.suivre); if (d) { const le = d.dataset.j != null ? +d.dataset.j : null, y = le != null ? T.anneeDe(le) : +d.dataset.an, b = d.dataset.b; versAnnee(y, { le }); if (b && G.M?.B?.[+b]) { choisit(+b); vole({ b: +b, d: 170 }); } if (telephone()) scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.origin !== location.origin || a.hash) return; e.preventDefault(); va(a.href);
 });
 document.addEventListener('submit', e => { const f = e.target; if (f.method !== 'get') return; e.preventDefault(); const u = new URL(f.action); for (const [k, v] of new FormData(f)) u.searchParams.set(k, v); va(u.href); });
@@ -55,7 +71,8 @@ function profil() { const P = G.ville.pop, mx = Math.max(...P.map(x => x[1])), p
 // ——— les gens ———
 let demande = 0;
 function compteGens(n) { const p = n ?? (G.an == null ? G.nb ?? null : G.ville.pop.find(x => x[0] === G.an)?.[1]); if (p == null) return; $('#pop').textContent = nb(p); $('#existe').textContent = G.an == null || G.an === AN1 ? 'n’existe' : 'n’a existé'; }
-async function peuple() { const n = ++demande, j = dateMontree(); G.vie.vide(); compteGens(); try { let r = await fetch(`/api/gens?j=${j}`); if (r.status === 429) { await new Promise(f => setTimeout(f, 2500)); if (n !== demande) return; r = await fetch(`/api/gens?j=${j}`); } const g = await r.json(); if (n !== demande || G.defile) return; G.vie.peuple(j, g); if (G.an != null) compteGens(g.length); G.vie.suivi = G.suivi; G.M.meteoBut = G.an == null && G.meteo ? G.meteo : tempsPasse(j); if (G.suivi && !G.vie.par.has(G.suivi)) arrete(); raconte(); G.graver = 1; } catch (e) { if (!G.part) console.error(e); } }
+async function peuple() { const n = ++demande, j = dateMontree(); if (j !== G.vie.j) { G.vie.vide(); compteGens(); } try { // le même jour, chacun reste dans la rue jusqu'à la nouvelle liste
+    let r = await fetch(`/api/gens?j=${j}`); if (r.status === 429) { await new Promise(f => setTimeout(f, 2500)); if (n !== demande) return; r = await fetch(`/api/gens?j=${j}`); } const g = await r.json(); if (n !== demande || G.defile) return; G.vie.peuple(j, g); if (G.an != null) compteGens(g.length); G.vie.suivi = G.suivi; G.M.meteoBut = G.an == null && G.meteo ? G.meteo : tempsPasse(j); if (G.suivi && !G.vie.par.has(G.suivi)) arrete(); raconte(); G.graver = 1; } catch (e) { if (!G.part) console.error(e); } }
 async function suis(id) { if (!id) return; if (G.page?.qui !== id) await va('/personne/' + id, { garde: true }); if (G.page?.qui !== id) return; G.suivi = id; if (G.vie) G.vie.suivi = id; const f = $('#filature'), svg = contenu.querySelector('.qui > svg')?.cloneNode(true), h = contenu.querySelector('.qui h1')?.textContent ?? ''; f.replaceChildren(...(svg ? [svg] : []), Object.assign(document.createElement('p'), { innerHTML: '<b></b><span></span>' }), Object.assign(document.createElement('button'), { type: 'button', textContent: 'Arrêter', onclick: arrete })); f.querySelector('b').textContent = h; f.hidden = false; G.approche = 1; if (telephone()) scrollTo({ top: 0, behavior: 'smooth' }); raconte(); }
 function arrete() { G.suivi = 0; if (G.vie) G.vie.suivi = 0; $('#filature').hidden = true; }
 function file() { const p = G.suivi && G.vie?.par?.get(G.suivi), M = G.M; if (!p || !p.e || G.defile) return; const e = p.e, q = e.va ? p : e.pt.loin ? M.B[p.b] : e.pt; if (q?.x == null) return; M.but.x = q.x; M.but.y = q.y; M.but.vite = G.approche ? 2.6 : 5; if (G.approche) { M.but.d = Math.min(M.but.d, 150); M.but.el = borne(M.but.el, 28, 44); if (Math.hypot(M.cam.x - q.x, M.cam.y - q.y) < 6 && M.cam.d < 180) G.approche = 0; } }
@@ -137,4 +154,4 @@ async function ouvre(malgre) {
   // la carte graphique a repris la main : on recharge, mais seulement devant quelqu'un ; deux pertes coup sur coup, et l'on s'en tient à l'image
   toile.addEventListener('webglcontextlost', e => { e.preventDefault(); const vite = Date.now() - G.ne < 30000, repart = () => { memoire('perdu', vite ? Date.now() : 1); location.reload(); }; if (document.hidden) addEventListener('visibilitychange', () => { if (!document.hidden) repart(); }); else repart(); });
 }
-ouvre().catch(rate);
+eveille(); ouvre().catch(rate);

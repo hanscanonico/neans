@@ -4,7 +4,7 @@ import { Maille, batir, mur } from './batir.js';
 import { decor } from './decor.js';
 import * as N from './nuanceurs.js';
 import { BORDS, RUES, VERNOUE, BIEF, largeurEau, niveauEau, niveauBief, hasard } from '/partage/lieux.mjs';
-import { soleil, lune } from '/partage/quotidien.mjs';
+import { soleil, lune, existe } from '/partage/quotidien.mjs';
 const PAS = 5, NX = (BORDS.x1 - BORDS.x0) / PAS + 1, NY = (BORDS.y1 - BORDS.y0) / PAS + 1, BX = BORDS.x1 - BORDS.x0, BY = BORDS.y1 - BORDS.y0, FOV = 24 * Math.PI / 180, SOCLE = 336;
 const borne = (x, a, b) => Math.min(b, Math.max(a, x)), marche = (a, b, x) => { const t = borne((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, k) => a + (b - a) * k, mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 
@@ -61,7 +61,7 @@ export class Maquette {
     if (cb !== this.cb) { this.cb = cb; chg = true; for (let i = 2; i < pl.length; i += 4) pl[i] = 0; for (const b of bs) { const c = Math.cos(b.r), s = Math.sin(b.r), R = Math.hypot(b.w, b.d) / 2 + 8; for (let j = Math.max(0, Math.floor((b.y - R - BORDS.y0) / pp)); j < Math.min(PH, (b.y + R - BORDS.y0) / pp); j++) for (let i = Math.max(0, Math.floor((b.x - R - BORDS.x0) / pp)); i < Math.min(PW, (b.x + R - BORDS.x0) / pp); i++) { const x = BORDS.x0 + (i + .5) * pp - b.x, y = BORDS.y0 + (j + .5) * pp - b.y, u = Math.max(0, Math.abs(x * c + y * s) - b.w / 2), v = Math.max(0, Math.abs(y * c - x * s) - b.d / 2), q = Math.round(255 * Math.exp(-Math.hypot(u, v) / 2.6)), k = (j * PW + i) * 4 + 2; if (q > pl[k]) pl[k] = q; } } }
     if (chg || tout) { gl.bindTexture(gl.TEXTURE_2D, this.tPlan); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PW, PH, gl.RGBA, gl.UNSIGNED_BYTE, pl); this.reverberes(); this.ombreSale = true; }
   }
-  existe(b, an = this.annee) { const E = b.etats; if (!E.length) return false; let n = 0; for (const [a, h] of E) if (a <= an) n = h; return n > 0 && !(b.fin && b.fin <= an); }
+  existe(b, an = this.annee) { return existe(b, an); }
   niveaux(b, an = this.annee) { let n = 0; for (const [a, h] of b.etats) if (a <= an) n = h; return n || b.h; }
   /** les réverbères : une rue de temps en temps d'abord, toutes après la guerre */
   reverberes() {

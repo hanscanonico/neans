@@ -12,14 +12,20 @@ export function jour(j) { const t0 = T.instant(j); let lever = 480, coucher = 10
 /** le contexte d'une journée, partagé par tous */
 export function contexte(j, bat) {
   const an = T.anneeDe(j), [, mo, d] = T.dateDe(j), s = T.semaine(j), k = mo * 100 + d, fe = T.ferie(j), vac = an >= 1882 && (an < 1960 ? k >= 801 && k <= 930 || k >= 1224 || k <= 102 : an < 1990 ? k >= 701 && k <= 910 || k >= 1221 || k <= 103 || k >= 215 && k <= 225 : k >= 705 && k <= 831 || k >= 1219 || k <= 103 || k >= 1018 && k <= 1102 || k >= 214 && k <= 228 || k >= 411 && k <= 426);
-  return { j, an, mo, s, fe, vac, bat, ...jour(j), chome: s === 0 || !!fe, foire: an < 1970 ? s === 4 && d <= 7 : false, marche: an < 1950 ? s === 2 : s === 6, soleil: an < 1850, usine: an >= 1850 && an < 1950, peine: 0 };
+  return { j, an, mo, s, fe, vac, treve: an > 1936 && (k >= 1224 || k <= 102), bat, ...jour(j), chome: s === 0 || !!fe, foire: an < 1970 ? s === 4 && d <= 7 : false, marche: an < 1950 ? s === 2 : s === 6, soleil: an < 1850, usine: an >= 1850 && an < 1950, peine: 0 };
 }
+/** un bâtiment est-il debout, cette année-là ? */
+export const existe = (b, an) => { let n = 0; for (const [a, h] of b.etats) if (a <= an) n = h; return n > 0 && !(b.fin && b.fin <= an); };
+/** on va plus souvent chercher son pain que chez le coiffeur */
+const PASSAGE = { boulanger: 6, epicier: 4, boucher: 3, pharmacien: 2, marchand: 1, libraire: 1, quincaillier: 1, fleuriste: 1, coiffeur: 1, banque: 1 };
+/** la ville un jour donné : ce qui est debout, ouvert, habité. V : { batiments, boutiques }, comme dans /api/ville ; G : les fiches du jour */
+export function decor(j, V, G) { const an = T.fraction(j), c = contexte(j, Object.fromEntries(V.batiments.filter(b => b.id_).map(b => [b.id_, { id: b.id, vif: existe(b, an) }]))); c.bou = V.boutiques.filter(([, , de, a]) => de <= an && (a == null || a > an)); c.commerces = c.bou.flatMap(b => Array(PASSAGE[b[1]] ?? 0).fill(b[0])); c.cafes = c.bou.filter(b => b[1] === 'cafetier').map(b => b[0]); c.maisons = [...new Set(G.map(p => p.b))]; c.rang = [...c.maisons].sort((a, b) => a - b); return c; }
 const point = (z, k, j) => { const L = ZONES[z], q = L[Math.floor(hasard(k, 5) * L.length)], a = hasard(k, j, 6) * 6.283, r = Math.sqrt(hasard(k, j, 7)) * q[2]; return [q[0] + Math.cos(a) * r, q[1] + Math.sin(a) * r]; };
 /** la journée de quelqu'un : une liste [minute, lieu, activité]. Lieu : bâtiment (nombre), [x, y], ou 'loin' */
 export function journee(p, c) {
   const { an, s, mo, j } = c, A = (j - p.ne) / 365.25, h = k => hasard(p.i, j, k), hh = k => hasard(p.i, 77, k), M = p.b, J = [[0, M, 'dort']], va = (t, l, a) => { J.push([Math.round(t), l, a]); }, B = c.bat, beau = mo > 3 && mo < 11, bat = id => B[id]?.vif !== false && B[id] ? B[id].id : -1;
   if (p.ab) return [[0, 'loin', 'guerre']]; if (p.h) { va(430 + h(1) * 60, M, 'maison'); if (h(2) < (A < 88 ? .3 : .06) && beau) va(870 + h(3) * 60, promenade(p, c, h(4) * .4), 'promenade'), va(930 + h(5) * 30, M, 'maison'); va(1210 + h(6) * 40, M, 'dort'); return J; }
-  const matin = c.soleil ? Math.max(275, c.lever - 25) : c.usine ? 340 : c.chome || s === 6 ? 470 : 400, nuit = c.soleil ? Math.max(1190, Math.min(1290, c.coucher + 60)) : c.usine ? 1275 : s === 5 || s === 6 ? 1410 : 1355, le = matin + (h(1) - .4) * 50 + (A > 65 ? -10 : 0) + (an > 1960 && A > 12 && A < 25 && (c.chome || c.vac) ? 90 : 0), co = nuit + (h(2) - .5) * 70 - (A < 12 ? 120 - A * 4 : 0) - (A > 74 ? 60 : 0); va(le, M, 'maison');
+  const matin = c.soleil ? Math.max(275, c.lever - 25) : c.usine ? 340 : c.chome || s === 6 ? 470 : 400, nuit = c.soleil ? Math.max(1190, Math.min(1290, c.coucher + 60)) : c.usine ? 1275 : s === 5 || s === 6 ? 1410 : 1355, le = matin + (h(1) - .4) * 50 + (A > 65 ? -10 : 0) + (an > 1960 && A > 12 && A < 25 && (c.chome || c.vac) ? 90 : 0), co = nuit + (h(2) - .5) * 70 - (A < 12 ? 120 - A * 4 : 0) - (A > 74 ? 60 : 0) - (p.m === 'boulanger' ? 130 : 0), lundi = j - (s + 6) % 7; va(le, M, 'maison');
   const messe = an < 1905 ? .93 : an < 1960 ? .7 : an < 1980 ? .3 : an < 2005 ? .1 : .035, cafe = c.an > 1700 && A > 20 && p.s === 'H' ? .22 : an > 1960 && A > 18 ? .09 : 0;
   if (A < 3.5) { va(co, M, 'dort'); return fini(J); }
   // dimanches et fêtes
@@ -36,7 +42,7 @@ export function journee(p, c) {
   // le travail
   const l = p.l; if (p.m && l !== 'chez' && l != null) {
     const poste = typeof l === 'number', bout = poste && /^(boulanger|boucher|epicier|cafetier|marchand|pharmacien|libraire|quincaillier|fleuriste|opticien|bijoutier|coiffeur|restaurateur|cordonnier|chapelier|tailleur|sellier|photographe|garagiste|marechal|charron|serrurier|vendeur|banque)$/.test(p.m), repos = an > 1919 && (s === 6 && !bout && !/^(infirmier|aidesoignant|gendarme|laboureur|cafetier|garde|aidedomicile|cheminot)$/.test(p.m) && an > 1965) || an > 1906 && bout && s === 1 && an > 1950;
-    if (repos || an > 1936 && (mo === 8 ? h2({ i: p.i }, 50 + Math.floor(j / 14)) < .55 : h2({ i: p.i }, 90 + Math.floor(j / 7)) < .075)) { libre(p, c, J, va, h, le); va(co, M, 'dort'); return fini(J); }
+    if (repos || an > 1936 && (mo === 8 ? h2(p, 50 + Math.floor(lundi / 14)) < .55 : h2(p, 90 + Math.floor(lundi / 7)) < .075 || c.treve && !bout && !/^(infirmier|aidesoignant|aidedomicile|gendarme|laboureur|cheminot|cafetier|restaurateur|cuisinier)$/.test(p.m) && h2(p, 88 + an) < .45)) { libre(p, c, J, va, h, le); va(co, M, 'dort'); return fini(J); }
     if (l === 'vigne' || l === 'champ' || l === 'bois') { const Z = point(l, p.i, Math.floor(j / 3)), hiver = mo < 3 || mo > 11; if (hiver && h(50) < .55) { libre(p, c, J, va, h, le); va(co, M, 'dort'); return fini(J); } const d = Math.max(le + 25, c.lever - 10); va(d, Z, 'travail'); if (h(51) < .55) { va(690, M, 'repas'); va(775 + h(52) * 25, Z, 'travail'); } va(Math.min(c.coucher + 5, 1130 + h(53) * 40), M, 'maison'); }
     else if (l === 'loin' || l === 'suisse') { const eq = hh(54) < (l === 'suisse' ? .3 : .12) && an > 1960, d = l === 'suisse' ? (eq ? 262 : 345 + hh(55) * 70) : (eq ? 275 : 415 + hh(55) * 75); if (an > 2019 && l === 'loin' && /^(cadre|informaticien|commercial|technicien)$/.test(p.m) && hh(56) < .5 && (s === 3 || s === 5)) { va(515, M, 'teletravail'); va(735, M, 'repas'); va(800, M, 'teletravail'); va(1065, M, 'maison'); } else { va(d + h(57) * 9, 'loin', 'loin'); va((eq ? 850 : l === 'suisse' ? 1075 + hh(58) * 45 : 1055 + hh(58) * 60) + h(59) * 14, M, 'maison'); } }
     else if (l === 'rue' || l === 'dehors') { const n = 4 + Math.floor(h(60) * 3); let t = an < 1900 ? Math.max(le + 25, 370) : p.m === 'facteur' ? 480 : 455; for (let i = 0; i < n; i++) { const q = c.maisons?.[Math.floor(hasard(p.i, j, 61 + i) * c.maisons.length)]; if (i === n >> 1) va(728, M, 'repas'), t = Math.max(t, 805); if (q != null && t < 1050) va(t, q, 'travail'); t += 60 + h(70 + i) * 70; } va(Math.min(1080, t) + h(71) * 20, M, 'maison'); }
@@ -54,12 +60,15 @@ function soir(p, c, va, h, co, J) { const A = (c.j - p.ne) / 365.25, d = J.at(-1
 const dans = (L, u) => L?.length ? L[Math.floor(u * L.length)] : null;
 const courses = (p, c) => { const u = hasard(p.i, c.j, 130); if (c.an >= 1988 && u < .3 && c.bat.comete) return c.bat.comete.id; return dans(c.commerces, hasard(p.i, c.j, 131)) ?? p.b; };
 const taverne = (p, c) => { const L = c.cafes; return L?.length ? L[Math.floor((hasard(p.i, 79, 1) * .7 + hasard(p.i, c.j, 132) * .3) * L.length)] : p.b; };
-const visite = (p, c) => p.v?.length && hasard(p.i, c.j, 141) < .8 ? dans(p.v, hasard(p.i, c.j, 133))[0] : dans(c.maisons, hasard(p.i, c.j, 133)) ?? p.b; // plutôt chez les siens
+const visite = (p, c) => p.v?.length && hasard(p.i, c.j, 141) < .8 ? dans(p.v, hasard(p.i, c.j, 133))[0] : ami(p, c); // plutôt chez les siens
+/** chacun a trois maisons amies, toujours les mêmes */
+const ami = (p, c) => { const L = c.rang; if (!L?.length) return p.b; const v = hasard(p.i, 142 + Math.floor(hasard(p.i, c.j, 133) * 3)) * (L.at(-1) + 1); return L.find(b => b >= v && b !== p.b) ?? L[0]; };
 const peche = (p, j) => { const x = -700 + hasard(p.i, 79, 2) * 1100 + hasard(p.i, j, 134) * 40; return { eau: x, cote: hasard(p.i, 79, 3) < .6 ? 1 : -1 }; };
 const jardin = (p, c) => ({ pres: p.b, u: hasard(p.i, 79, 4), v: hasard(p.i, c.j, 135) });
 const JEUX = [[-440, -30, 34], [0, 12, 22], [-70, 122, 22], [-560, -90, 30], [-240, -330, 40], [560, 120, 40], [-690, -90, 26], [-20, -160, 12]], jeu = (p, c) => { const k = c.an < 1960 ? hasard(p.i, c.j, 136) * 3.2 : hasard(p.i, c.j, 136) * 7.99, q = JEUX[Math.floor(k)], a = hasard(p.i, c.j, 137) * 6.283, r = Math.sqrt(hasard(p.i, c.j, 138)) * q[2]; return [q[0] + Math.cos(a) * r, q[1] + Math.sin(a) * r]; };
 const TOURS = [[-438, -20], [60, 230], [-120, -640], [40, -330], [-250, 300], [440, 312], [-330, -46], [30, -170], [-700, -330], [620, 60]], promenade = (p, c, u) => { const q = TOURS[Math.floor(u * TOURS.length)]; return [q[0] + (hasard(p.i, c.j, 139) - .5) * 26, q[1] + (hasard(p.i, c.j, 140) - .5) * 20]; };
-/** dans l'ordre, sans deux fois la même chose */
-function fini(J) { J.sort((a, b) => a[0] - b[0]); const R = []; for (const x of J) { const y = R.at(-1); if (x[1] === -1 || x[1] == null) continue; if (y && y[0] === x[0]) R.pop(); const z = R.at(-1); if (z && z[1] === x[1] && z[2] === x[2]) continue; R.push(x); } return R; }
+/** dans l'ordre, sans deux fois la même chose ; on se lève avant de partir, et l'on se couche une fois rentré */
+function fini(J) { const H = J.slice(2).filter(x => x[2] !== 'dort').map(x => x[0]), tot = Math.min(...H), tard = Math.max(...H), c = J.at(-1); if (J[1] && tot < J[1][0] + 25) J[1][0] = Math.max(5, tot - 35); if (c[2] === 'dort' && c[0] < tard + 20) c[0] = tard + 25;
+  J.sort((a, b) => a[0] - b[0]); const R = []; for (const x of J) { const y = R.at(-1); if (x[1] === -1 || x[1] == null) continue; if (y && y[0] === x[0]) R.pop(); const z = R.at(-1); if (z && z[1] === x[1] && z[2] === x[2]) continue; R.push(x); } return R; }
 export const VITESSE = (A, voiture) => voiture ? 520 : A < 9 ? 62 : A > 75 ? 46 : A > 62 ? 62 : 76; // mètres par minute
 void table;

@@ -5,7 +5,8 @@ import { PLACES } from '../monde/parcelles.mjs';
 import { METIERS } from '../monde/metiers.mjs';
 import * as T from '../partage/temps.mjs';
 export class Ville {
-  constructor(fichier) { this.fichier = fichier; const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(fichier))); this.oublies = new Set(s.oublies); this.m = Monde.reprendre(s); this.index(); }
+  /** @param x le fichier d'un état, ou l'état lui-même */
+  constructor(x) { const s = typeof x === 'string' ? JSON.parse(zlib.gunzipSync(fs.readFileSync(x))) : x; this.oublies = new Set(s.oublies); this.m = Monde.reprendre(s); this.index(); }
   index() { const { m } = this; this.parNe = null; this.maisons = null; void m; }
   /** les bâtiments, pour la maquette */
   batiments() { return this.m.B.map(b => ({ id: b.id, id_: b.id_, t: b.t, f: b.f, x: +b.x.toFixed(1), y: +b.y.toFixed(1), z: +b.z.toFixed(2), r: +b.r.toFixed(3), w: +b.w.toFixed(1), d: +b.d.toFixed(1), h: b.h, de: b.de, rue: b.rue, num: b.num, nom: b.nom, pub: b.pub ? 1 : undefined, mere: b.mere, etats: b.etats, fin: b.rase ? T.anneeDe(b.fin) : undefined })); }
