@@ -23,5 +23,5 @@ EOF
 # les minuteries d'un utilisateur s'arrêtent quand il se déconnecte, sauf si on le demande
 [ "$(loginctl show-user "$(id -un)" -p Linger --value)" = yes ] || loginctl enable-linger
 systemctl --user daemon-reload
-systemctl --user enable --now neans.timer
 "$ici/jour" --tout-de-suite
+systemctl --user enable --now neans.timer

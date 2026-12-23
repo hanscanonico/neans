@@ -3,7 +3,7 @@
 Read this first when picking the project up again. `PLAN.md` says what the site is for and its rules.
 
 ## State (23 December 2026)
-Built, tested, about to open at neans.vantage-ledger.com. The site stands alone: it is not linked from any collection, on purpose.
+Open at neans.vantage-ledger.com since 23 December 2026, 13:24. The site stands alone: it is not linked from any collection, on purpose.
 
 ## How it fits together
 - `monde/genere.mjs` writes the whole history once: `monde.json.gz`, about 53,000 people. Same code, same seed, same file.
