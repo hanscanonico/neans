@@ -1,0 +1,31 @@
+# Néans chez elle : un conteneur, sur un ordinateur à la maison. Rien n'ouvre de port vers internet : les visiteurs arrivent
+# par le tunnel Cloudflare du dépôt « websites », dont ce conteneur rejoint le réseau sous le nom « neans ».
+name: neans
+services:
+  web:
+    image: node:24-alpine
+    command: node --max-old-space-size=1100 serveur/serveur.mjs 8080 /etat/depart/monde.json.gz
+    working_dir: /neans
+    init: true
+    restart: unless-stopped
+    user: "${RUN_AS:-1000:1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: { ETAT: /etat/jours, NODE_ENV: production }
+    volumes:
+      - ..:/neans:ro
+      - ${ETAT:?dossier où la ville est écrite chaque nuit}:/etat
+    networks: { tunnel: { aliases: [neans] } }
+    ports: ["127.0.0.1:8150:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/sante"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+    deploy: { resources: { limits: { memory: 1400m } } }
+networks:
+  tunnel: { external: true, name: websites_edge }

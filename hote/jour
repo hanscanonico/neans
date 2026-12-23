@@ -1,0 +1,43 @@
+#!/bin/sh
+# Met cette machine à jour avec la branche main ; une minuterie l'appelle toutes les deux minutes. « hote/jour --tout-de-suite » démarre aussi le site.
+# Au tout premier départ, la ville est calculée ici même, de 1674 à aujourd'hui (une minute ou deux) ; ensuite elle continue depuis son dernier matin.
+set -eu
+cd "$(dirname "$0")/.."
+export ETAT="${ETAT:-$HOME/.local/share/neans}" RUN_AS="$(id -u):$(id -g)"
+mkdir -p "$ETAT/depart" "$ETAT/jours"
+exec 9>"$ETAT/jour.lock"
+flock -n 9 || exit 0
+
+git fetch -q origin main
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  # un redémarrage rejoue la journée en cours. Si les règles de la vie ont changé, il la rejouerait autrement : des gens nés ce matin ne seraient plus nés.
+  # Une telle version attend donc le début de la nuit, juste après que le nouveau jour a été écrit.
+  if [ -f .git/debout ] && [ "${1:-}" != "--tout-de-suite" ] && ! git diff --quiet HEAD origin/main -- monde partage; then
+    case "$(TZ=Europe/Paris date +%H%M)" in 000[3-9] | 00[1-3]?) ;; *) exit 0 ;; esac
+  fi
+  git merge -q --ff-only origin/main
+  rm -f .git/rate
+  echo "à jour : $(git log -1 --format='%h %s')"
+  exec ./hote/jour # ce fichier a peut-être changé aussi
+fi
+# ce qui tourne n'est noté qu'une fois debout : un départ raté est retenté vingt minutes plus tard
+if [ "${1:-}" != "--tout-de-suite" ]; then
+  [ "$(cat .git/debout 2>/dev/null)" != "$(git rev-parse HEAD)" ] || exit 0
+  [ -z "$(find .git/rate -mmin -20 2>/dev/null)" ] || exit 0
+fi
+
+compose() { docker compose -f hote/compose.yml "$@"; }
+if [ ! -f "$ETAT/depart/monde.json.gz" ]; then
+  echo "calcul de la ville"
+  docker run --rm --user "$RUN_AS" -v "$PWD:/neans:ro" -v "$ETAT/depart:/sortie" node:24-alpine node /neans/monde/genere.mjs /sortie 1674 "$(TZ=Europe/Paris date +%F)"
+fi
+if compose up -d --remove-orphans && compose restart web && compose up -d --wait --wait-timeout 120 && curl -fsS -o /dev/null http://127.0.0.1:8150/api/sante; then
+  rm -f .git/rate
+  git rev-parse HEAD > .git/debout
+  echo "la ville est debout"
+else
+  rm -f .git/debout
+  touch .git/rate
+  echo "la ville ne s'est pas levée"
+  exit 1
+fi

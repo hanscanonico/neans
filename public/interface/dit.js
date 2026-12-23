@@ -1,0 +1,21 @@
+// Ce que quelqu'un est en train de faire, en une phrase.
+import { nomRue, numero } from '/partage/lieux.mjs';
+import * as T from '/partage/temps.mjs';
+const VOY = /^[aeiouyéèêàâîïôöüœh]/i, DUR = /^(haut|halle)/i, a = n => /^le /i.test(n) ? 'au ' + n.slice(3) : /^les /i.test(n) ? 'aux ' + n.slice(4) : 'à ' + n, SIENS = { m: 'sa mère', p: 'son père' };
+void VOY; void DUR;
+/** l'adresse d'un bâtiment, comme on la disait cette année-là */
+export function adresse(b, an) { if (!b) return 'à Néans'; if (b.nom) return a(b.nom); if (an < 1806) return nomRue(b.rue, an); return `au ${numero(b.num, nomRue(b.rue, an))}`; }
+export const titreMaison = (b, an) => b.nom ? b.nom.charAt(0).toUpperCase() + b.nom.slice(1) : an < 1806 ? nomRue(b.rue, an).replace(/^./, c => c.toUpperCase()) : numero(b.num, nomRue(b.rue, an));
+export function dit(p, vie) {
+  const e = p.e, B = vie.B, an = vie.an; if (!e) return ''; const h = p.s === 'H', lui = h ? 'lui' : 'elle', l = e.l, b = typeof l === 'number' ? B[l] : null, terre = { vigne: 'à la vigne', champ: 'aux champs', bois: 'au bois' };
+  const chez = () => { const v = p.v?.find(x => x[0] === l); if (!v) return `des voisins, ${adresse(b, an)}`; const q = vie.par.get(v[2]); return (SIENS[v[1]] ?? (v[1] === 'e' ? q?.s === 'F' ? 'sa fille' : 'son fils' : q?.s === 'F' ? 'sa sœur' : 'son frère')) + `, ${adresse(b, an)}`; }, ici = b && b.id !== p.b ? ' ' + adresse(b, an) : '', cafe = an < 1845 ? 'à l’auberge' : an < 1985 ? 'au café' : 'au bar';
+  if (e.va) switch (e.act) {
+    case 'maison': case 'repas': case 'dort': case 'teletravail': return `rentre chez ${lui}`; case 'travail': return terre[p.l] ? `part ${terre[p.l]}` : p.l === 'rue' || p.l === 'dehors' ? 'est en tournée' : 'va au travail'; case 'fournil': return 'part allumer le four'; case 'ecole': return b?.id_ === 'college' ? 'va au collège' : b?.id_ === 'maternelle' ? 'va à l’école maternelle' : 'va à l’école'; case 'lycee': return 'part au lycée, à Pontarlier';
+    case 'loin': return p.l === 'suisse' ? 'part travailler en Suisse' : 'part travailler hors de Néans'; case 'messe': return 'va à la messe'; case 'marche': return 'va au marché'; case 'courses': return 'va faire une course'; case 'cafe': return `va ${cafe}`; case 'visite': return `va chez ${chez()}`; case 'veillee': return `va à la veillée chez ${chez()}`; case 'promenade': return 'se promène'; case 'peche': return 'part pêcher'; case 'jardin': return 'va au jardin'; case 'jeu': return 'va jouer dehors'; case 'foot': return 'va jouer au football'; case 'betes': return 'va voir ses bêtes'; case 'aide': return `va aider ${terre[p.lf] ?? 'aux champs'}`; case 'lavoir': return 'porte le linge au lavoir'; }
+  else switch (e.act) {
+    case 'dort': return 'dort'; case 'maison': return `est chez ${lui}`; case 'repas': return 'mange à la maison'; case 'teletravail': return 'travaille à la maison'; case 'travail': return terre[p.l] ? `travaille ${terre[p.l]}` : `travaille${ici}`; case 'fournil': return 'est au fournil'; case 'ecole': return b?.id_ === 'college' ? 'est au collège' : b?.id_ === 'maternelle' ? 'est à l’école maternelle' : 'est à l’école'; case 'lycee': return 'est au lycée, à Pontarlier';
+    case 'loin': return p.l === 'suisse' ? 'travaille en Suisse' : 'travaille hors de Néans'; case 'messe': return 'est à la messe'; case 'marche': return 'est au marché'; case 'courses': return `fait des courses${ici}`; case 'cafe': return `est ${cafe}`; case 'visite': return `est chez ${chez()}`; case 'veillee': return `est à la veillée chez ${chez()}`; case 'promenade': return 'se promène'; case 'peche': return 'pêche dans la Vernoue'; case 'jardin': return 'est au jardin'; case 'jeu': return 'joue dehors'; case 'foot': return 'joue au football'; case 'betes': return 's’occupe de ses bêtes'; case 'aide': return `aide ${terre[p.lf] ?? 'aux champs'}`; case 'lavoir': return 'bat le linge au lavoir'; case 'guerre': return 'est aux armées'; }
+  return `est chez ${lui}`;
+}
+/** la même chose, avec l'heure d'arrivée ou la suite */
+export function ditPlus(p, vie) { const e = p.e; if (!e) return ''; const s = dit(p, vie); if (e.va && e.t?.fin) return `${s}, arrivée vers ${T.heureFr(Math.ceil(e.t.fin / 5) * 5)}`; const n = p.J?.[e.k + 1]; return n && n[0] < 1440 && e.act !== 'guerre' ? `${s} jusqu’à ${T.heureFr(Math.round(n[0] / 5) * 5)}` : s; }

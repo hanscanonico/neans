@@ -1,0 +1,27 @@
+#!/bin/sh
+# Une fois par machine : la minuterie qui tient le site à jour, puis le premier départ.
+set -eu
+ici="$(cd "$(dirname "$0")" && pwd)"
+unites="$HOME/.config/systemd/user"
+mkdir -p "$unites"
+cat > "$unites/neans.service" <<EOF
+[Unit]
+Description=Met Néans à jour depuis GitHub
+[Service]
+Type=oneshot
+ExecStart=$ici/jour
+EOF
+cat > "$unites/neans.timer" <<EOF
+[Unit]
+Description=Cherche une nouvelle version de Néans toutes les deux minutes
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+[Install]
+WantedBy=timers.target
+EOF
+# les minuteries d'un utilisateur s'arrêtent quand il se déconnecte, sauf si on le demande
+[ "$(loginctl show-user "$(id -un)" -p Linger --value)" = yes ] || loginctl enable-linger
+systemctl --user daemon-reload
+systemctl --user enable --now neans.timer
+"$ici/jour" --tout-de-suite

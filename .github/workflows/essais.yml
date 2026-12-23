@@ -1,0 +1,20 @@
+name: Essais
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ville: # calcule toute la ville, puis relit chaque vie, chaque page et chaque adresse
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: node monde/genere.mjs /tmp/ville 1674 "$(TZ=Europe/Paris date +%F)"
+      - run: node outils/coherence.mjs /tmp/ville/monde.json.gz
+      - run: node outils/adresses.mjs /tmp/ville/monde.json.gz
+      - run: node outils/reprise.mjs /tmp/ville/monde.json.gz
+      - run: node outils/pages.mjs /tmp/ville/monde.json.gz 0 2 & node outils/pages.mjs /tmp/ville/monde.json.gz 1 2 && wait $!

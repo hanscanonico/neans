@@ -1,0 +1,9 @@
+// Les cafés et les restaurants ont un nom. Il dépend du quartier et de l'époque, et deux maisons ouvertes en même temps n'ont jamais le même.
+import { hasard } from '../partage/lieux.mjs';
+import * as T from '../partage/temps.mjs';
+const AUBERGES = ['du Lion d’Or', 'de la Croix-Blanche', 'du Cheval Blanc', 'de l’Écu', 'des Trois Rois', 'du Soleil', 'de la Couronne', 'du Sauvage', 'de la Balance'];
+const CAFES = [[1845, 'du Commerce'], [1845, 'de la Paix'], [1845, 'du Pont', /basse|pont|tanneurs/], [1845, 'du Marché', /grande|halle/], [1845, 'des Vignerons', /haute|ouest/], [1845, 'des Tanneurs', /basse|tanneurs/], [1845, 'de l’Église', /haute|eglise/], [1845, 'du Château', /haute|chateau/], [1845, 'du Nord'], [1848, 'de la Concorde'], [1850, 'de l’Union'], [1850, 'Français'], [1871, 'National'], [1872, 'de l’Industrie', /ouest|grande/], [1873, 'des Horlogers', /ouest|grande|haute/], [1884, 'de la Gare', /ouest|gare/], [1884, 'des Voyageurs', /ouest|gare/], [1884, 'du Viaduc'], [1890, 'de l’Avenir'], [1896, 'de la Fanfare'], [1919, 'de la Victoire'], [1920, 'des Sports'], [1930, 'du Centre']], TABLES = ['Le Tuyé', 'Le Viaduc', 'Le Balancier', 'La Table du Pont', 'Le Comtois', 'L’Échappement', 'Les Tanneurs', 'La Vernoue'];
+/** donne un nom à celles qui n'en ont pas ; le résultat ne dépend que des maisons plus anciennes, donc il ne change jamais */
+export function nommer(m) {
+  const faits = []; for (const c of m.C) { if (!c || c.code !== 'cafetier' && c.code !== 'restaurateur') continue; if (!c.nom) { const an = T.anneeDe(c.de), rue = m.B[c.b]?.rue ?? '', pris = new Set(faits.filter(x => (x.a ?? 1e9) > c.de).map(x => x.nom)), L = (c.code === 'restaurateur' ? TABLES : an < 1845 ? AUBERGES : CAFES.filter(x => x[0] <= an && (!x[2] || x[2].test(rue))).map(x => x[1])).filter(n => !pris.has(n)); c.nom = L.length ? L[Math.floor(hasard(c.id, 5, 217) * L.length)] : null; } faits.push(c); }
+}
